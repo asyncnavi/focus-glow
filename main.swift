@@ -241,7 +241,7 @@ struct Panel: View {
 
 // MARK: - App
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let store = Store()
     private var item: NSStatusItem!
     private let popover = NSPopover()
@@ -254,6 +254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(toggle)
         popover.behavior = .transient
+        popover.delegate = self
         wasOver = store.session?.isOver(at: Date()) ?? false
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
         timer.tolerance = 0.1
@@ -277,10 +278,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggle() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
-        popover.contentViewController = NSHostingController(rootView: Panel(store: store) { [weak self] in
+        let host = NSHostingController(rootView: Panel(store: store) { [weak self] in
             self?.popover.performClose(nil)
             self?.tick()
         })
+        // Without this, the popover shrinks its content to a default size whenever it lays out again.
+        host.sizingOptions = .preferredContentSize
+        popover.contentViewController = host
+        // Keep the text's width while the panel is open, so pausing does not make macOS move the panel.
+        item.length = button.image?.size.width ?? button.frame.width
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         if let window = popover.contentViewController?.view.window {
@@ -290,6 +296,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             window.makeKey()
         }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        item.length = NSStatusItem.variableLength
     }
 }
 
