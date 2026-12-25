@@ -40,20 +40,26 @@ struct IslandView: View {
         return (over ? Theme.overtime(dark: true) : store.theme.colors(dark: true)).map { Color(cgColor: Glow.color($0)) }
     }
 
+    /// Smooth while open. A reminder nobody answers can stay for hours, so it calms down after 30 seconds.
+    private var flowing: Bool {
+        guard island.mode == .alert, let due = store.dueReminder(at: store.now) else { return island.mode != .compact }
+        return store.now.timeIntervalSince(due.due) < 30
+    }
+
     var body: some View {
         let rect = island.rect
         let open = island.mode != .compact
         let shape = UnevenRoundedRectangle(bottomLeadingRadius: open ? 26 : 12, bottomTrailingRadius: open ? 26 : 12, style: .continuous)
         ZStack(alignment: .top) {
-            shape.fill(.black)
+            SiriLight(shape: shape, open: open, flowing: flowing, now: store.now, still: reduceMotion)
             Group {
                 if open { expanded } else { compact }
             }
             .transition(.opacity)
+            .frame(width: rect.width, height: rect.height, alignment: .top)
+            .clipShape(shape)
         }
         .frame(width: rect.width, height: rect.height, alignment: .top)
-        .clipShape(shape)
-        .shadow(color: open ? .black.opacity(0.5) : .clear, radius: 14, y: 5)
         .offset(x: rect.minX)
         .frame(width: IslandModel.window.width, height: IslandModel.window.height, alignment: .topLeading)
         .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.8), value: rect)

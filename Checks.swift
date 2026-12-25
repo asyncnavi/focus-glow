@@ -3,7 +3,7 @@ import SwiftUI
 
 // `FocusGlow --check <folder>` tests the timer and saves pictures of the text and panel.
 
-func runChecks(folder: String) {
+@MainActor func runChecks(folder: String) {
     let t0 = Date(timeIntervalSinceReferenceDate: 1000)
     func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
     func expect(_ got: String, _ want: String, _ name: String) {
@@ -25,7 +25,9 @@ func runChecks(folder: String) {
 
     // Plan and log
     let file = URL(fileURLWithPath: folder).appendingPathComponent("log.json")
-    try? FileManager.default.removeItem(at: file)
+    for old in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] where old == "log.json" || old.hasPrefix("log-unreadable") {
+        try? FileManager.default.removeItem(atPath: folder + "/" + old)
+    }
     let store = Store(preview: nil, logFile: file)
     let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43200)
     func after(_ m: Double) -> Date { noon.addingTimeInterval(m * 60) }
@@ -125,6 +127,25 @@ func runChecks(folder: String) {
         let panel = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
         host.cacheDisplay(in: host.bounds, to: panel)
         save(panel, "panel-\(name).png")
+    }
+
+    // The light must stay dark behind the text. The faintest text is gray, so this is measured against gray.
+    for (name, size, inset, open) in [("card", CGSize(width: 400, height: 183), 18.0, true), ("panel", CGSize(width: 400, height: 568), 18, true), ("small island", CGSize(width: 415, height: 33), 9, false)] {
+        var worst = 21.0
+        for second in stride(from: 0.0, to: 24, by: 3) {
+            let shape = UnevenRoundedRectangle(bottomLeadingRadius: open ? 26 : 12, bottomTrailingRadius: open ? 26 : 12, style: .continuous)
+            let renderer = ImageRenderer(content: SiriLight(shape: shape, open: open, flowing: false, now: Date(timeIntervalSinceReferenceDate: second), still: false, fixed: second).frame(width: size.width, height: size.height))
+            let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
+            for x in stride(from: Int(inset), to: Int(size.width - inset), by: 6) {
+                for y in stride(from: Int(inset), to: Int(size.height - inset), by: 4) {
+                    let c = bitmap.colorAt(x: x, y: y)!.usingColorSpace(.sRGB)!
+                    let hex = UInt32(c.redComponent * 255) << 16 | UInt32(c.greenComponent * 255) << 8 | UInt32(c.blueComponent * 255)
+                    worst = min(worst, (light(open ? 0x9A9A9E : 0xB9A5FF) + 0.05) / (light(hex) + 0.05))
+                }
+            }
+        }
+        print(String(format: "     lowest contrast on the %@: %.1f:1", name, worst))
+        expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the Siri light, \(name)")
     }
 
     // The island in each state, on a gray desktop

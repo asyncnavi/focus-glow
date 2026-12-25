@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 if let i = CommandLine.arguments.firstIndex(of: "--check"), CommandLine.arguments.count > i + 1 {
-    runChecks(folder: CommandLine.arguments[i + 1])
+    MainActor.assumeIsolated { runChecks(folder: CommandLine.arguments[i + 1]) }
 } else {
     let delegate = AppDelegate()
     app.delegate = delegate
