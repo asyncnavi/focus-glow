@@ -118,17 +118,6 @@ import SwiftUI
     demo.remind("Fix the typo on the contact page", at: Reminder.next(now.addingTimeInterval(-3600), after: now))
     let idle = Store(preview: nil)
     for item in demo.plan { idle.add(item.task, minutes: item.minutes) }
-    for (name, store, tab) in [("focus", demo, Panel.Tab.focus), ("next", idle, .focus), ("empty", Store(preview: nil), .focus), ("log", demo, .log), ("reminders", demo, .reminders)] {
-        let host = NSHostingView(rootView: Panel(store: store, refresh: {}, close: {}, tab: tab).background(Color(nsColor: .windowBackgroundColor)))
-        host.frame = NSRect(origin: .zero, size: host.fittingSize)
-        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.contentView = host
-        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
-        let panel = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-        host.cacheDisplay(in: host.bounds, to: panel)
-        save(panel, "panel-\(name).png")
-    }
-
     // The color must stay dark behind the text. The faintest text is gray, so this is measured against gray.
     for (name, size, inset, open) in [("card", CGSize(width: 400, height: 183), 18.0, true), ("panel", CGSize(width: 400, height: 568), 18, true), ("small island", CGSize(width: 415, height: 33), 9, false)] {
         var worst = 21.0
@@ -148,22 +137,28 @@ import SwiftUI
         expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the Siri gradient, \(name)")
     }
 
-    // The island in each state, on a gray desktop
-    let late = Store(preview: nil); late.remind("Send the monthly report", at: now.addingTimeInterval(-5))
-    let states: [(String, Store, IslandModel.Mode, Bool)] = [("compact", demo, .compact, false), ("tucked", demo, .compact, true), ("idle", idle, .compact, false),
-        ("card", demo, .card, false), ("idle-card", idle, .card, false), ("alert", late, .alert, false), ("panel", demo, .panel, false)]
-    for (name, store, mode, tucked) in states {
-        let model = IslandModel()
-        model.mode = mode; model.tucked = tucked
-        model.textWidth = Glow.image(for: store.session, at: now, theme: store.theme, dark: true).size.width
-        let host = NSHostingView(rootView: IslandView(store: store, island: model, refresh: {}).background(Color.gray))
-        host.frame = NSRect(origin: .zero, size: IslandModel.window)
+    // The island and the dialog in each state, on a gray desktop
+    func picture(_ view: some View, _ name: String) {
+        let host = NSHostingView(rootView: view.padding(14).background(Color.gray))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
-        RunLoop.main.run(until: Date().addingTimeInterval(1))
-        let crop = NSRect(x: 100, y: 0, width: 560, height: model.rect.maxY + 12)
-        let picture = host.bitmapImageRepForCachingDisplay(in: crop)!
-        host.cacheDisplay(in: crop, to: picture)
-        save(picture, "island-\(name).png")
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        save(bitmap, name + ".png")
+    }
+    for (name, store, tucked) in [("working", demo, false), ("tucked", demo, true), ("idle", idle, false)] {
+        let model = IslandModel()
+        model.tucked = tucked
+        model.textWidth = Glow.image(for: store.session, at: now, theme: store.theme, dark: true).size.width
+        picture(IslandView(store: store, island: model, click: {}), "island-" + name)
+    }
+    let late = Store(preview: nil); late.remind("Send the monthly report", at: now.addingTimeInterval(-5))
+    let up = Store(preview: over)
+    let pages: [(String, Store, DialogView.Page, Panel.Tab)] = [("focus", demo, .panel, .focus), ("reminders", demo, .panel, .reminders), ("log", demo, .panel, .log),
+        ("next", idle, .panel, .focus), ("empty", Store(preview: nil), .panel, .focus), ("alert", late, .alert, .focus), ("time-up", up, .card, .focus)]
+    for (name, store, page, tab) in pages {
+        picture(DialogView(store: store, page: page, refresh: {}, openPanel: {}, close: {}, tab: tab), "dialog-" + name)
     }
 }

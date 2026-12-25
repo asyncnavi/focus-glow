@@ -13,7 +13,6 @@ struct SiriGradient: View {
     static let colors: [Color] = [0x3FA9FF, 0x7B5CFF, 0xD64BFF, 0xFF4F9A, 0xFF8A4C, 0xFF4F9A, 0x7B5CFF, 0x3FA9FF].map { Color(cgColor: Glow.color($0)) }
 
     var body: some View {
-        // One view for every state. Swapping views here would make the island fade between sizes instead of growing.
         TimelineView(.animation(minimumInterval: 1 / 12, paused: !flowing || still)) { timeline in
             gradient(at: fixed ?? (still ? 0 : (flowing ? timeline.date : now).timeIntervalSinceReferenceDate))
         }

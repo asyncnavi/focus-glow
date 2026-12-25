@@ -1,27 +1,18 @@
-import Combine
 import SwiftUI
 
-/// Buttons react to the first click, even while another app is active.
-private final class IslandHost: NSHostingView<IslandView> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-/// Sits over the notch without taking over from the app you are in. It takes the keyboard only while the panel is open.
+/// Lets the island sit on top of the menu bar, where macOS would normally move it down.
 private final class IslandWindow: NSPanel {
-    var wantsKeys = false
-    var escape: () -> Void = {}
-    override var canBecomeKey: Bool { wantsKeys }
+    override var canBecomeKey: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-    override func cancelOperation(_ sender: Any?) { escape() }
 }
 
 final class IslandController {
     let model = IslandModel()
+    let dialog: DialogController
     private let store: Store
     private let window: IslandWindow
     private var monitors: [Any] = []
-    private var watching: Set<AnyCancellable> = []
-    /// The card closes by itself after this time, unless the pointer is on it.
+    /// The "time's up" card closes by itself after this time, unless the pointer is on it.
     private var holdUntil = Date.distantPast
     private var wasOver: Bool
     /// The reminder that is ringing, when it last rang and how often.
@@ -29,6 +20,7 @@ final class IslandController {
 
     init(store: Store) {
         self.store = store
+        dialog = DialogController(store: store)
         wasOver = store.session?.isOver(at: Date()) ?? false
         window = IslandWindow(contentRect: NSRect(origin: .zero, size: IslandModel.window), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.level = .statusBar
@@ -40,21 +32,20 @@ final class IslandController {
         window.isMovable = false
         window.ignoresMouseEvents = true
         window.appearance = NSAppearance(named: .darkAqua)
-        window.escape = { [weak self] in self?.model.mode = .compact }
-        let host = IslandHost(rootView: IslandView(store: store, island: model, refresh: { [weak self] in self?.tick() }, openPanel: { [weak self] in self?.open(.panel) }))
+        let host = ClickThroughHost(rootView: IslandView(store: store, island: model, click: { [weak self] in self?.toggle() }))
         host.sizingOptions = []
         host.safeAreaRegions = []
         window.contentView = host
+        dialog.refresh = { [weak self] in self?.tick() }
 
         place()
         tick()
         window.orderFrontRegardless()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.place() }
-        model.$mode.removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] in self?.changed(to: $0) }.store(in: &watching)
 
-        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .leftMouseDown, .rightMouseDown]
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] in self?.pointer(clicked: $0.type == .leftMouseDown || $0.type == .rightMouseDown) }) { monitors.append(m) }
-        if let m = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] in self?.pointer(clicked: false); return $0 }) { monitors.append(m) }
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] _ in self?.pointerMoved() }) { monitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] in self?.pointerMoved(); return $0 }) { monitors.append(m) }
     }
 
     /// Uses the display with the notch, or the main one if there is none.
@@ -72,6 +63,10 @@ final class IslandController {
         window.setFrame(NSRect(x: middle - size.width / 2, y: screen.frame.maxY - size.height, width: size.width, height: size.height), display: true)
     }
 
+    private func toggle() {
+        if dialog.page == .panel { dialog.close() } else { dialog.show(.panel) }
+    }
+
     // MARK: Every second
 
     func tick() {
@@ -83,31 +78,20 @@ final class IslandController {
         let over = store.session?.isOver(at: now) ?? false
         if over && !wasOver {
             NSSound(named: "Glass")?.play()
-            show(for: 15)
+            if dialog.page == nil {
+                holdUntil = now.addingTimeInterval(15)
+                dialog.show(.card)
+            }
         }
         wasOver = over
 
         if let due = store.dueReminder(at: now) {
             remind(due, at: now)
-        } else if model.mode == .alert {
-            model.mode = .compact
+        } else if dialog.page == .alert {
+            dialog.close()
         }
-        pointer(clicked: false)
-    }
-
-    /// Opens the card by itself for a moment.
-    private func show(for seconds: TimeInterval) {
-        guard model.mode == .compact || model.mode == .card else { return }
-        holdUntil = Date().addingTimeInterval(seconds)
-        open(.card)
-    }
-
-    func open(_ mode: IslandModel.Mode) {
-        guard model.mode != mode else { return }
-        let view = IslandView(store: store, island: model, refresh: {}).content(for: mode).environment(\.colorScheme, .dark)
-        let height = NSHostingView(rootView: view).fittingSize.height
-        if height > 0 { model.contentHeight = height }
-        model.mode = mode
+        if dialog.page == .card && now > holdUntil && !dialog.containsPointer { dialog.close() }
+        pointerMoved()
     }
 
     /// Rings when due, then once a minute, five times in all. The reminder stays on screen until you answer it.
@@ -118,36 +102,24 @@ final class IslandController {
             ring = (due.id, now, current.count + 1)
         }
         // An open panel shows it at the top instead, so what you are typing is not lost.
-        if model.mode != .panel { open(.alert) }
+        if dialog.page != .panel { dialog.show(.alert) }
     }
 
     // MARK: Pointer
 
-    /// Clicks outside the island go to whatever is behind it.
-    private func pointer(clicked: Bool) {
+    /// Clicks beside the island go to whatever is behind it.
+    private func pointerMoved() {
         let point = NSEvent.mouseLocation
         let island = model.rect
         let frame = NSRect(x: window.frame.minX + island.minX, y: window.frame.maxY - island.maxY, width: island.width, height: island.maxY + 1)
-        let isInside = frame.contains(point)
-        window.ignoresMouseEvents = !isInside
+        let inside = frame.contains(point)
+        if window.ignoresMouseEvents == inside { window.ignoresMouseEvents = !inside }
 
-        let onMenus = point.y >= window.frame.maxY - model.notch.height && point.x < frame.minX && window.screen?.frame.contains(NSPoint(x: point.x, y: point.y - 1)) == true
-        if model.mode == .compact, onMenus != model.tucked, onMenus || !isInside && point.y < window.frame.maxY - model.notch.height { model.tucked = onMenus }
-
-        if clicked && !isInside && model.mode == .panel { model.mode = .compact }
-        if model.mode == .card && !isInside && Date() > holdUntil { model.mode = .compact }
-    }
-
-    private func changed(to mode: IslandModel.Mode) {
-        model.tucked = false
-        window.wantsKeys = mode == .panel
-        if mode == .panel {
-            window.makeKey()
-        } else if window.isKeyWindow {
-            // Gives the keyboard back to the app you were in.
-            window.orderOut(nil)
-            window.orderFrontRegardless()
+        let onBar = point.y >= window.frame.maxY - model.notch.height && window.screen?.frame.contains(NSPoint(x: point.x, y: point.y - 1)) == true
+        if onBar && point.x < frame.minX {
+            if !model.tucked { model.tucked = true }
+        } else if !onBar && model.tucked {
+            model.tucked = false
         }
-        pointer(clicked: false)
     }
 }
