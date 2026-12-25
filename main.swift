@@ -54,10 +54,37 @@ struct Session: Codable, Equatable {
     }
 }
 
+// MARK: - Themes
+
+enum Theme: String, CaseIterable, Identifiable {
+    case aurora, ocean, mint, gold, mono
+
+    var id: String { rawValue }
+    var name: String { rawValue.capitalized }
+
+    /// Bright colors for a dark menu bar, deep ones for a light menu bar. The middle color also makes the glow.
+    /// The first and last colors match, so the gradient can slide without a seam.
+    func colors(dark: Bool) -> [UInt32] {
+        switch self {
+        case .aurora: dark ? [0x7DE2FC, 0xB9A5FF, 0xFF9AD5, 0x7DE2FC] : [0x0B5CB8, 0x6A32C9, 0xB01E69, 0x0B5CB8]
+        case .ocean: dark ? [0x6FE7F5, 0x5CB8FF, 0x9CC2FF, 0x6FE7F5] : [0x00667A, 0x0A58B5, 0x3547B8, 0x00667A]
+        case .mint: dark ? [0xB8F28A, 0x4FE3A5, 0x6FEBD8, 0xB8F28A] : [0x3F6B00, 0x006B45, 0x006663, 0x3F6B00]
+        case .gold: dark ? [0xFFF0B3, 0xFFD54A, 0xFFE58A, 0xFFF0B3] : [0x7A5600, 0x855000, 0x6B5A00, 0x7A5600]
+        case .mono: dark ? [0xFFFFFF, 0xC9D1D9, 0xFFFFFF] : [0x1F2328, 0x4B535D, 0x1F2328]
+        }
+    }
+
+    /// Shown in every theme once the time is up.
+    static func overtime(dark: Bool) -> [UInt32] {
+        dark ? [0xFF8A5C, 0xFF6B7A, 0xFF8A5C] : [0xB3261E, 0xA81543, 0xB3261E]
+    }
+}
+
 // MARK: - Store
 
 final class Store: ObservableObject {
     @Published var session: Session? { didSet { save() } }
+    @Published var theme = Theme.aurora { didSet { if saves { UserDefaults.standard.set(theme.rawValue, forKey: "theme") } } }
     @Published var now = Date()
     private let key = "session"
     private let saves: Bool
@@ -67,6 +94,7 @@ final class Store: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: key) {
             session = try? JSONDecoder().decode(Session.self, from: data)
         }
+        if let saved = UserDefaults.standard.string(forKey: "theme").flatMap(Theme.init) { theme = saved }
     }
 
     /// For checks: never touches the saved session.
@@ -98,27 +126,15 @@ enum Glow {
         return "\(mark) \(task)  \(session.clock(at: now))"
     }
 
-    private static func color(_ hex: UInt32) -> CGColor {
+    static func color(_ hex: UInt32) -> CGColor {
         CGColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
     }
 
-    /// The first and last colors match, so the gradient can slide without a seam.
-    static func palette(dark: Bool, over: Bool) -> [CGColor] {
-        let hex: [UInt32]
-        switch (over, dark) {
-        case (true, true): hex = [0xFFB347, 0xFF6B6B, 0xFFB347]
-        case (true, false): hex = [0xB34700, 0xC2185B, 0xB34700]
-        case (false, true): hex = [0x7DE2FC, 0xB9A5FF, 0xFF9AD5, 0x7DE2FC]
-        case (false, false): hex = [0x0B63C5, 0x6A32C9, 0xB8206F, 0x0B63C5]
-        }
-        return hex.map(color)
-    }
-
-    static func image(for session: Session?, at now: Date, dark: Bool) -> NSImage {
+    static func image(for session: Session?, at now: Date, theme: Theme, dark: Bool) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
         let over = session?.isOver(at: now) ?? false
         let calm = session?.isPaused ?? true
-        let colors = palette(dark: dark, over: over)
+        let colors = (over ? Theme.overtime(dark: dark) : theme.colors(dark: dark)).map(color)
         let text = title(for: session, at: now)
         func line(_ color: NSColor) -> CTLine {
             CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]))
@@ -170,7 +186,9 @@ enum Glow {
 
 struct Panel: View {
     @ObservedObject var store: Store
+    var refresh: () -> Void
     var close: () -> Void
+    @Environment(\.colorScheme) private var scheme
     @State private var task = ""
     @State private var minutes = 25
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
@@ -194,6 +212,7 @@ struct Panel: View {
                 .controlSize(.large).buttonStyle(.borderedProminent).disabled(trimmed.isEmpty)
 
             Divider()
+            themes
             HStack {
                 Toggle("Open at login", isOn: $openAtLogin).toggleStyle(.checkbox)
                     .onChange(of: openAtLogin) { _, on in
@@ -207,6 +226,28 @@ struct Panel: View {
         }
         .padding(18).frame(width: 384)
         .onAppear { typing = store.session == nil }
+    }
+
+    private var themes: some View {
+        HStack(spacing: 8) {
+            Text("Theme")
+            Spacer()
+            Text(store.theme.name).foregroundStyle(.secondary)
+            ForEach(Theme.allCases) { theme in
+                Button { store.theme = theme; refresh() } label: {
+                    Circle()
+                        .fill(LinearGradient(colors: theme.colors(dark: scheme == .dark).map { Color(cgColor: Glow.color($0)) }.dropLast(),
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 20, height: 20)
+                        .padding(3)
+                        .overlay(Circle().strokeBorder(.primary, lineWidth: store.theme == theme ? 2 : 0))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain).help(theme.name)
+                .accessibilityLabel("\(theme.name) theme").accessibilityAddTraits(store.theme == theme ? .isSelected : [])
+            }
+        }
+        .font(.callout)
     }
 
     private func current(_ session: Session) -> some View {
@@ -271,14 +312,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         wasOver = over
         guard let button = item.button else { return }
         let dark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        button.image = Glow.image(for: store.session, at: now, dark: dark)
+        button.image = Glow.image(for: store.session, at: now, theme: store.theme, dark: dark)
         button.toolTip = store.session?.task ?? "Click to set what you are working on"
     }
 
     @objc private func toggle() {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil); return }
-        let host = NSHostingController(rootView: Panel(store: store) { [weak self] in
+        let host = NSHostingController(rootView: Panel(store: store, refresh: { [weak self] in self?.tick() }) { [weak self] in
             self?.popover.performClose(nil)
             self?.tick()
         })
@@ -325,17 +366,30 @@ func runChecks(folder: String) {
     let long = Glow.title(for: Session(task: "Investigate the broken search results on the website", length: nil, runningSince: t0), at: t0)
     expect(long, "✦ Investigate the broken sear…  00:00", "long names are shortened")
 
+    func light(_ hex: UInt32) -> Double {
+        let c = [16, 8, 0].map { Double(hex >> $0 & 255) / 255 }.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    }
+    for dark in [true, false] {
+        let bar = light(dark ? 0x1F1F1F : 0xEDEDED)
+        for (name, colors) in Theme.allCases.map({ ($0.name, $0.colors(dark: dark)) }) + [("Overtime", Theme.overtime(dark: dark))] {
+            let worst = colors.map { (max(light($0), bar) + 0.05) / (min(light($0), bar) + 0.05) }.min()!
+            expect(worst >= 4.5 ? "readable" : String(format: "%.1f:1", worst), "readable", "\(name) on a \(dark ? "dark" : "light") bar")
+        }
+    }
+
     let now = Date()
     let run = Session(task: "Fix the login screen", length: 1500, runningSince: now.addingTimeInterval(-272))
     var paused = run; paused.pause(at: now)
     let over = Session(task: "Fix the login screen", length: 60, runningSince: now.addingTimeInterval(-190))
-    let states: [Session?] = [run, paused, over, nil]
-    let sheet = NSImage(size: NSSize(width: 560, height: 128), flipped: false) { _ in
+    let rows = Theme.allCases.map { (run, $0) } + [(paused, .aurora), (over, .aurora)]
+    let sheet = NSImage(size: NSSize(width: 560, height: 220), flipped: false) { _ in
         for (column, dark) in [true, false].enumerated() {
             (dark ? NSColor(white: 0.12, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
-            NSRect(x: column * 280, y: 0, width: 280, height: 128).fill()
-            for (row, state) in states.enumerated() {
-                Glow.image(for: state, at: now, dark: dark).draw(at: NSPoint(x: column * 280 + 12, y: 98 - row * 30), from: .zero, operation: .sourceOver, fraction: 1)
+            NSRect(x: column * 280, y: 0, width: 280, height: 220).fill()
+            for (row, (state, theme)) in rows.enumerated() {
+                Glow.image(for: state, at: now, theme: theme, dark: dark)
+                    .draw(at: NSPoint(x: column * 280 + 12, y: 190 - row * 30), from: .zero, operation: .sourceOver, fraction: 1)
             }
         }
         return true
@@ -343,13 +397,13 @@ func runChecks(folder: String) {
     func save(_ rep: NSBitmapImageRep, _ name: String) {
         try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name))
     }
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1680, pixelsHigh: 384, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1680, pixelsHigh: 660, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     rep.size = sheet.size
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
     sheet.draw(in: NSRect(origin: .zero, size: sheet.size))
     save(rep, "text.png")
 
-    let host = NSHostingView(rootView: Panel(store: Store(preview: run), close: {}).background(Color(nsColor: .windowBackgroundColor)))
+    let host = NSHostingView(rootView: Panel(store: Store(preview: run), refresh: {}, close: {}).background(Color(nsColor: .windowBackgroundColor)))
     host.frame = NSRect(origin: .zero, size: host.fittingSize)
     let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.contentView = host
