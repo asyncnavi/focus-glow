@@ -27,7 +27,7 @@ enum Theme: String, CaseIterable, Identifiable {
 
 
 enum Glow {
-    static let maxTaskLength = 28
+    static let maxTaskLength = 22
 
     static func title(for session: Session?, at now: Date) -> String {
         guard let session else { return "✦ Set your focus" }

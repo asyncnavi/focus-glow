@@ -13,6 +13,10 @@ struct Panel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let due = store.dueReminder(at: store.now) {
+                DueReminder(store: store, reminder: due, colors: store.theme.colors(dark: true).map { Color(cgColor: Glow.color($0)) }, refresh: refresh)
+                Divider()
+            }
             Picker("View", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
                 .pickerStyle(.segmented).labelsHidden()
             switch tab {
@@ -93,23 +97,8 @@ struct FocusTab: View {
     private func current(_ session: Session) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(session.task).font(.title3.weight(.semibold)).lineLimit(2)
-            Text(status(session)).foregroundStyle(.secondary).monospacedDigit()
-            HStack {
-                Button(session.isPaused ? "Resume" : "Pause") {
-                    if session.isPaused { store.session?.resume(at: Date()) } else { store.session?.pause(at: Date()) }
-                    refresh()
-                }
-                if session.length != nil {
-                    Button("+5 min") { store.session?.extend(by: 300, at: Date()); refresh() }
-                    Button("+15 min") { store.session?.extend(by: 900, at: Date()); refresh() }
-                }
-                Spacer()
-                Button("Done") {
-                    store.finish(at: Date())
-                    // Stay open when there is a next task to start.
-                    if store.plan.isEmpty { done() } else { refresh() }
-                }
-            }
+            // Stay open when there is a next task to start.
+            SessionControls(store: store, session: session, refresh: refresh) { if store.plan.isEmpty { done() } }
         }
     }
 
@@ -160,13 +149,6 @@ struct FocusTab: View {
         return "\(total), done by \(end.formatted(date: .omitted, time: .shortened))"
     }
 
-    private func status(_ session: Session) -> String {
-        let clock = session.clock(at: store.now)
-        if session.length == nil { return "\(clock) so far" + (session.isPaused ? ", paused" : "") }
-        if session.isOver(at: store.now) { return "Time's up, \(clock) over" }
-        return "\(clock) left" + (session.isPaused ? ", paused" : "")
-    }
-
     private func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: name).contentShape(Rectangle()) }
             .buttonStyle(.plain).help(label).accessibilityLabel(label)
@@ -182,6 +164,39 @@ struct FocusTab: View {
     private func done() {
         task = ""
         close()
+    }
+}
+
+/// The time left and the buttons for the current task.
+struct SessionControls: View {
+    @ObservedObject var store: Store
+    var session: Session
+    var refresh: () -> Void
+    var finished: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(status(session)).foregroundStyle(.secondary).monospacedDigit()
+            HStack {
+                Button(session.isPaused ? "Resume" : "Pause") {
+                    if session.isPaused { store.session?.resume(at: Date()) } else { store.session?.pause(at: Date()) }
+                    refresh()
+                }
+                if session.length != nil {
+                    Button("+5 min") { store.session?.extend(by: 300, at: Date()); refresh() }
+                    Button("+15 min") { store.session?.extend(by: 900, at: Date()); refresh() }
+                }
+                Spacer()
+                Button("Done") { store.finish(at: Date()); refresh(); finished() }
+            }
+        }
+    }
+
+    private func status(_ session: Session) -> String {
+        let clock = session.clock(at: store.now)
+        if session.length == nil { return "\(clock) so far" + (session.isPaused ? ", paused" : "") }
+        if session.isOver(at: store.now) { return "Time's up, \(clock) over" }
+        return "\(clock) left" + (session.isPaused ? ", paused" : "")
     }
 }
 
@@ -207,7 +222,7 @@ struct RemindersTab: View {
                 Button("In 30 min") { time = Date().addingTimeInterval(1800) }
                 Button("In 1 hour") { time = Date().addingTimeInterval(3600) }
             }
-            Button(action: add) { Text("Remind me at \(Reminder.label(due, at: store.now))").frame(maxWidth: .infinity) }
+            Button(action: add) { Text("Remind me \(Calendar.current.isDate(due, inSameDayAs: store.now) ? "at " : "")\(Reminder.label(due, at: store.now))").frame(maxWidth: .infinity) }
                 .controlSize(.large).disabled(trimmed.isEmpty)
             if !store.reminders.isEmpty {
                 let rows = VStack(spacing: 8) {

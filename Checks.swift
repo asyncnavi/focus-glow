@@ -21,7 +21,7 @@ func runChecks(folder: String) {
     s.extend(by: 300, at: at(2570)); expect(s.clock(at: at(2570)), "05:00", "+5 min after time is up")
     expect(Session(task: "x", length: nil, runningSince: t0).clock(at: at(3725)), "1:02:05", "no limit counts up")
     let long = Glow.title(for: Session(task: "Investigate the broken search results on the website", length: nil, runningSince: t0), at: t0)
-    expect(long, "✦ Investigate the broken sear…  00:00", "long names are shortened")
+    expect(long, "✦ Investigate the broke…  00:00", "long names are shortened")
 
     // Plan and log
     let file = URL(fileURLWithPath: folder).appendingPathComponent("log.json")
@@ -125,5 +125,24 @@ func runChecks(folder: String) {
         let panel = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
         host.cacheDisplay(in: host.bounds, to: panel)
         save(panel, "panel-\(name).png")
+    }
+
+    // The island in each state, on a gray desktop
+    let late = Store(preview: nil); late.remind("Send the monthly report", at: now.addingTimeInterval(-5))
+    let states: [(String, Store, IslandModel.Mode, Bool)] = [("compact", demo, .compact, false), ("tucked", demo, .compact, true), ("idle", idle, .compact, false),
+        ("card", demo, .card, false), ("idle-card", idle, .card, false), ("alert", late, .alert, false), ("panel", demo, .panel, false)]
+    for (name, store, mode, tucked) in states {
+        let model = IslandModel()
+        model.mode = mode; model.tucked = tucked
+        model.textWidth = Glow.image(for: store.session, at: now, theme: store.theme, dark: true).size.width
+        let host = NSHostingView(rootView: IslandView(store: store, island: model, refresh: {}).background(Color.gray))
+        host.frame = NSRect(origin: .zero, size: IslandModel.window)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        RunLoop.main.run(until: Date().addingTimeInterval(1))
+        let crop = NSRect(x: 100, y: 0, width: 560, height: model.rect.height + 16)
+        let picture = host.bitmapImageRepForCachingDisplay(in: crop)!
+        host.cacheDisplay(in: crop, to: picture)
+        save(picture, "island-\(name).png")
     }
 }
