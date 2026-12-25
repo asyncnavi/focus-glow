@@ -7,6 +7,8 @@ final class Store: ObservableObject {
 
     @Published var session: Session? { didSet { save(session, "session") } }
     @Published private(set) var plan: [PlanItem] = [] { didSet { save(plan, "plan") } }
+    /// Soonest first.
+    @Published private(set) var reminders: [Reminder] = [] { didSet { save(reminders, "reminders") } }
     @Published private(set) var log: [LogEntry] = [] { didSet { saveLog() } }
     @Published var theme = Theme.aurora { didSet { if saves { UserDefaults.standard.set(theme.rawValue, forKey: "theme") } } }
     @Published var now = Date()
@@ -22,6 +24,7 @@ final class Store: ObservableObject {
         logFile = folder.appending(path: "log.json")
         session = Self.load("session")
         plan = Self.load("plan") ?? []
+        reminders = Self.load("reminders") ?? []
         if let saved = UserDefaults.standard.string(forKey: "theme").flatMap(Theme.init) { theme = saved }
         readLog()
         loading = false
@@ -78,6 +81,33 @@ final class Store: ObservableObject {
         guard let current = session else { return }
         record(current, finished: true, at: now)
         session = nil
+    }
+
+    // MARK: Reminders
+
+    func remind(_ task: String, at due: Date) {
+        reminders = (reminders + [Reminder(task: task, due: due)]).sorted { $0.due < $1.due }
+    }
+
+    func remove(_ reminder: Reminder) { reminders.removeAll { $0.id == reminder.id } }
+
+    /// Also finds reminders that came due while the Mac was asleep or the app was closed.
+    func dueReminder(at now: Date) -> Reminder? { reminders.first { $0.due <= now } }
+
+    func snooze(_ reminder: Reminder, minutes: Int, at now: Date) {
+        remove(reminder)
+        remind(reminder.task, at: now.addingTimeInterval(Double(minutes) * 60))
+    }
+
+    func start(_ reminder: Reminder, at now: Date) {
+        remove(reminder)
+        start(reminder.task, minutes: 25, at: now)
+    }
+
+    func addToPlan(_ reminder: Reminder) {
+        guard plan.count < Self.maxPlan else { return }
+        remove(reminder)
+        add(reminder.task, minutes: 25)
     }
 
     // MARK: Log

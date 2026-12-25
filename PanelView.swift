@@ -2,7 +2,7 @@ import ServiceManagement
 import SwiftUI
 
 struct Panel: View {
-    enum Tab: String, CaseIterable { case focus = "Focus", log = "Log" }
+    enum Tab: String, CaseIterable { case focus = "Focus", reminders = "Reminders", log = "Log" }
 
     @ObservedObject var store: Store
     var refresh: () -> Void
@@ -17,6 +17,7 @@ struct Panel: View {
                 .pickerStyle(.segmented).labelsHidden()
             switch tab {
             case .focus: FocusTab(store: store, refresh: refresh, close: close)
+            case .reminders: RemindersTab(store: store)
             case .log: LogTab(store: store)
             }
             Divider()
@@ -181,6 +182,58 @@ struct FocusTab: View {
     private func done() {
         task = ""
         close()
+    }
+}
+
+// MARK: - Reminders
+
+struct RemindersTab: View {
+    @ObservedObject var store: Store
+    @State private var task = ""
+    @State private var time = Date().addingTimeInterval(3600)
+    @FocusState private var typing: Bool
+
+    private var trimmed: String { task.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var due: Date { Reminder.next(time, after: store.now) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Remind me to").font(.headline)
+            TextField("Send the monthly report", text: $task)
+                .textFieldStyle(.roundedBorder).font(.title3).focused($typing).onSubmit(add)
+            HStack {
+                DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
+                Spacer()
+                Button("In 30 min") { time = Date().addingTimeInterval(1800) }
+                Button("In 1 hour") { time = Date().addingTimeInterval(3600) }
+            }
+            Button(action: add) { Text("Remind me at \(Reminder.label(due, at: store.now))").frame(maxWidth: .infinity) }
+                .controlSize(.large).disabled(trimmed.isEmpty)
+            if !store.reminders.isEmpty {
+                let rows = VStack(spacing: 8) {
+                    ForEach(store.reminders) { reminder in
+                        HStack(spacing: 8) {
+                            Image(systemName: "bell").foregroundStyle(.secondary)
+                            Text(reminder.task).lineLimit(1).help(reminder.task)
+                            Spacer(minLength: 4)
+                            Text(Reminder.label(reminder.due, at: store.now)).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                            Button { store.remove(reminder) } label: { Image(systemName: "xmark").font(.caption).contentShape(Rectangle()) }
+                                .buttonStyle(.plain).accessibilityLabel("Remove \(reminder.task)")
+                        }
+                    }
+                }
+                Divider()
+                if store.reminders.count > 8 { ScrollView { rows }.frame(height: 200) } else { rows }
+            }
+        }
+        .onAppear { typing = true }
+    }
+
+    private func add() {
+        guard !trimmed.isEmpty else { return }
+        store.remind(trimmed, at: due)
+        task = ""
+        typing = true
     }
 }
 

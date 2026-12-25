@@ -54,6 +54,23 @@ func runChecks(folder: String) {
     _ = Store(preview: nil, logFile: file)
     expect("\(try! FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasPrefix("log-unreadable") }.count)", "1", "a damaged log is kept, not overwritten")
 
+    // Reminders
+    let todo = Store(preview: nil)
+    func names() -> String { todo.reminders.map(\.task).joined(separator: ", ") }
+    expect("\(Reminder.next(after(90), after: noon) == after(90))", "true", "a later time means today")
+    expect("\(Calendar.current.isDate(Reminder.next(after(-60), after: noon), inSameDayAs: noon.addingTimeInterval(86400)))", "true", "a time that has passed means tomorrow")
+    todo.remind("Bug", at: after(60)); todo.remind("Data", at: after(30))
+    expect(names(), "Data, Bug", "reminders are in time order")
+    expect(todo.dueReminder(at: after(29))?.task ?? "none", "none", "a reminder waits for its time")
+    expect(todo.dueReminder(at: after(30))?.task ?? "none", "Data", "a reminder comes due on time")
+    expect(todo.dueReminder(at: after(3000))?.task ?? "none", "Data", "a missed reminder still shows later")
+    todo.snooze(todo.reminders[0], minutes: 10, at: after(55))
+    expect("\(names()) \(todo.dueReminder(at: after(59))?.task ?? "none")", "Bug, Data none", "snooze moves a reminder")
+    todo.start("Other", minutes: 25, at: after(50)); todo.start(todo.reminders[0], at: after(60))
+    expect("\(todo.session!.task) / \(todo.plan.map(\.task)) / \(names())", "Bug / [\"Other\"] / Data", "starting a reminder keeps the task you were on")
+    todo.addToPlan(todo.reminders[0])
+    expect("\(todo.plan.map(\.task)) \(todo.reminders.count)", "[\"Other\", \"Data\"] 0", "a reminder can join the plan")
+
     func light(_ hex: UInt32) -> Double {
         let c = [16, 8, 0].map { Double(hex >> $0 & 255) / 255 }.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
         return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
@@ -95,9 +112,11 @@ func runChecks(folder: String) {
     demo.start("Review the new search page", minutes: 25, at: now.addingTimeInterval(-1500)); demo.finish(at: now.addingTimeInterval(-300))
     demo.start("Fix the login screen", minutes: 25, at: now.addingTimeInterval(-272))
     for (task, m) in [("Reply to the comments on the draft article", 15), ("Write the meeting notes", 25), ("Test the photo gallery", 50), ("Plan tomorrow", 0)] { demo.add(task, minutes: m) }
+    demo.remind("Send the monthly report", at: Reminder.next(now.addingTimeInterval(1800), after: now))
+    demo.remind("Fix the typo on the contact page", at: Reminder.next(now.addingTimeInterval(-3600), after: now))
     let idle = Store(preview: nil)
     for item in demo.plan { idle.add(item.task, minutes: item.minutes) }
-    for (name, store, tab) in [("focus", demo, Panel.Tab.focus), ("next", idle, .focus), ("empty", Store(preview: nil), .focus), ("log", demo, .log)] {
+    for (name, store, tab) in [("focus", demo, Panel.Tab.focus), ("next", idle, .focus), ("empty", Store(preview: nil), .focus), ("log", demo, .log), ("reminders", demo, .reminders)] {
         let host = NSHostingView(rootView: Panel(store: store, refresh: {}, close: {}, tab: tab).background(Color(nsColor: .windowBackgroundColor)))
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
