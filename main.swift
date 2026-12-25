@@ -50,17 +50,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.length = button.image?.size.width ?? button.frame.width
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        if let window = popover.contentViewController?.view.window {
-            // When the text sits left of the notch, macOS can place the panel too low. Move it up under the menu bar.
-            if let top = (window.screen ?? NSScreen.main)?.visibleFrame.maxY, window.frame.maxY < top - 14 {
-                window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - 14 - window.frame.height))
-            }
-            window.makeKey()
+        guard let window = popover.contentViewController?.view.window else { return }
+        pin()
+        window.makeKey()
+        // The panel changes height with the plan and the log, and macOS places it again each time.
+        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(pin), name: name, object: window)
         }
+    }
+
+    /// Keeps the panel right under the menu bar. When the text sits left of the notch, macOS can place it too low.
+    @objc private func pin() {
+        guard let window = popover.contentViewController?.view.window,
+              let top = (window.screen ?? NSScreen.main)?.visibleFrame.maxY.advanced(by: -14),
+              abs(window.frame.maxY - top) > 1 else { return }
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - window.frame.height))
     }
 
     func popoverDidClose(_ notification: Notification) {
         item.length = NSStatusItem.variableLength
+        for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
+            NotificationCenter.default.removeObserver(self, name: name, object: nil)
+        }
     }
 }
 

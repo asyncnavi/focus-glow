@@ -23,6 +23,37 @@ func runChecks(folder: String) {
     let long = Glow.title(for: Session(task: "Investigate the broken search results on the website", length: nil, runningSince: t0), at: t0)
     expect(long, "✦ Investigate the broken sear…  00:00", "long names are shortened")
 
+    // Plan and log
+    let file = URL(fileURLWithPath: folder).appendingPathComponent("log.json")
+    try? FileManager.default.removeItem(at: file)
+    let store = Store(preview: nil, logFile: file)
+    let noon = Calendar.current.startOfDay(for: Date()).addingTimeInterval(43200)
+    func after(_ m: Double) -> Date { noon.addingTimeInterval(m * 60) }
+    func plan() -> String { store.plan.map { "\($0.task) \($0.minutes)" }.joined(separator: ", ") }
+    func day(_ d: Date, _ now: Date) -> String { store.lines(on: d, at: now).map { "\($0.task) \(spell($0.worked))\($0.finished ? " done" : "")" }.joined(separator: ", ") }
+    for (task, m) in [("A", 25), ("B", 50), ("C", 0)] { store.add(task, minutes: m) }
+    expect(plan(), "A 25, B 50, C 0", "tasks line up in order")
+    store.change(store.plan[0], by: 5); store.change(store.plan[1], by: -5); store.change(store.plan[2], by: 5)
+    expect(plan(), "A 30, B 45, C 15", "minutes can go up and down")
+    expect("\(store.planEnd(at: noon)!.timeIntervalSince(noon) / 60)", "90.0", "shows when the plan ends")
+    store.start(store.plan[0], at: noon)
+    expect(plan(), "B 45, C 15", "starting a task takes it off the plan")
+    store.start(store.plan[1], at: after(10))
+    expect(plan(), "A 20, B 45", "switching puts the unfinished task back with its time left")
+    store.finish(at: after(25)); store.start(store.plan[0], at: after(30))
+    expect(day(noon, after(35)), "A 15m, C 15m done", "log adds up each task and the current one")
+    store.finish(at: after(70))
+    expect(day(noon, after(80)), "A 50m done, C 15m done", "log marks finished tasks")
+    store.start("Oops", minutes: 25, at: after(80)); store.finish(at: after(80.1))
+    expect(day(noon, after(81)), "A 50m done, C 15m done", "misclicks are not logged")
+    expect(day(noon.addingTimeInterval(-86400), after(81)), "", "other days are separate")
+    expect("\(Store(preview: nil, logFile: file).log == store.log)", "true", "log survives a restart")
+    for i in 0..<12 { store.add("T\(i)", minutes: 5) }
+    expect("\(store.plan.count)", "\(Store.maxPlan)", "plan has a limit")
+    try! Data("broken".utf8).write(to: file)
+    _ = Store(preview: nil, logFile: file)
+    expect("\(try! FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasPrefix("log-unreadable") }.count)", "1", "a damaged log is kept, not overwritten")
+
     func light(_ hex: UInt32) -> Double {
         let c = [16, 8, 0].map { Double(hex >> $0 & 255) / 255 }.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
         return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
@@ -60,12 +91,20 @@ func runChecks(folder: String) {
     sheet.draw(in: NSRect(origin: .zero, size: sheet.size))
     save(rep, "text.png")
 
-    let host = NSHostingView(rootView: Panel(store: Store(preview: run), refresh: {}, close: {}).background(Color(nsColor: .windowBackgroundColor)))
-    host.frame = NSRect(origin: .zero, size: host.fittingSize)
-    let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.contentView = host
-    RunLoop.main.run(until: Date().addingTimeInterval(0.5))
-    let panel = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
-    host.cacheDisplay(in: host.bounds, to: panel)
-    save(panel, "panel.png")
+    let demo = Store(preview: nil)
+    demo.start("Review the new search page", minutes: 25, at: now.addingTimeInterval(-1500)); demo.finish(at: now.addingTimeInterval(-300))
+    demo.start("Fix the login screen", minutes: 25, at: now.addingTimeInterval(-272))
+    for (task, m) in [("Reply to the comments on the draft article", 15), ("Write the meeting notes", 25), ("Test the photo gallery", 50), ("Plan tomorrow", 0)] { demo.add(task, minutes: m) }
+    let idle = Store(preview: nil)
+    for item in demo.plan { idle.add(item.task, minutes: item.minutes) }
+    for (name, store, tab) in [("focus", demo, Panel.Tab.focus), ("next", idle, .focus), ("empty", Store(preview: nil), .focus), ("log", demo, .log)] {
+        let host = NSHostingView(rootView: Panel(store: store, refresh: {}, close: {}, tab: tab).background(Color(nsColor: .windowBackgroundColor)))
+        host.frame = NSRect(origin: .zero, size: host.fittingSize)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        let panel = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+        host.cacheDisplay(in: host.bounds, to: panel)
+        save(panel, "panel-\(name).png")
+    }
 }
