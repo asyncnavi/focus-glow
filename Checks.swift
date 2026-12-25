@@ -129,12 +129,12 @@ import SwiftUI
         save(panel, "panel-\(name).png")
     }
 
-    // The light must stay dark behind the text. The faintest text is gray, so this is measured against gray.
+    // The color must stay dark behind the text. The faintest text is gray, so this is measured against gray.
     for (name, size, inset, open) in [("card", CGSize(width: 400, height: 183), 18.0, true), ("panel", CGSize(width: 400, height: 568), 18, true), ("small island", CGSize(width: 415, height: 33), 9, false)] {
         var worst = 21.0
-        for second in stride(from: 0.0, to: 24, by: 3) {
-            let shape = UnevenRoundedRectangle(bottomLeadingRadius: open ? 26 : 12, bottomTrailingRadius: open ? 26 : 12, style: .continuous)
-            let renderer = ImageRenderer(content: SiriLight(shape: shape, open: open, flowing: false, now: Date(timeIntervalSinceReferenceDate: second), still: false, fixed: second).frame(width: size.width, height: size.height))
+        for second in stride(from: 0.0, to: 30, by: 3) {
+            let shape = RoundedRectangle(cornerRadius: open ? 34 : 15, style: .continuous)
+            let renderer = ImageRenderer(content: SiriGradient(shape: shape, flowing: false, now: now, still: false, fixed: second).frame(width: size.width, height: size.height))
             let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
             for x in stride(from: Int(inset), to: Int(size.width - inset), by: 6) {
                 for y in stride(from: Int(inset), to: Int(size.height - inset), by: 4) {
@@ -145,7 +145,7 @@ import SwiftUI
             }
         }
         print(String(format: "     lowest contrast on the %@: %.1f:1", name, worst))
-        expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the Siri light, \(name)")
+        expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the Siri gradient, \(name)")
     }
 
     // The island in each state, on a gray desktop
@@ -161,7 +161,7 @@ import SwiftUI
         let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.contentView = host
         RunLoop.main.run(until: Date().addingTimeInterval(1))
-        let crop = NSRect(x: 100, y: 0, width: 560, height: model.rect.height + 16)
+        let crop = NSRect(x: 100, y: 0, width: 560, height: model.rect.maxY + 12)
         let picture = host.bitmapImageRepForCachingDisplay(in: crop)!
         host.cacheDisplay(in: crop, to: picture)
         save(picture, "island-\(name).png")

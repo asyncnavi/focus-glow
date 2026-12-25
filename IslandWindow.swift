@@ -21,19 +21,15 @@ final class IslandController {
     private let window: IslandWindow
     private var monitors: [Any] = []
     private var watching: Set<AnyCancellable> = []
-    private var hover: DispatchWorkItem?
-    private var inside = false
-    /// The card stays open until then without the pointer on it.
+    /// The card closes by itself after this time, unless the pointer is on it.
     private var holdUntil = Date.distantPast
     private var wasOver: Bool
-    private var lastTask: String?
     /// The reminder that is ringing, when it last rang and how often.
     private var ring: (id: UUID, last: Date, count: Int)?
 
     init(store: Store) {
         self.store = store
         wasOver = store.session?.isOver(at: Date()) ?? false
-        lastTask = store.session?.task
         window = IslandWindow(contentRect: NSRect(origin: .zero, size: IslandModel.window), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         window.level = .statusBar
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
@@ -45,7 +41,7 @@ final class IslandController {
         window.ignoresMouseEvents = true
         window.appearance = NSAppearance(named: .darkAqua)
         window.escape = { [weak self] in self?.model.mode = .compact }
-        let host = IslandHost(rootView: IslandView(store: store, island: model, refresh: { [weak self] in self?.tick() }))
+        let host = IslandHost(rootView: IslandView(store: store, island: model, refresh: { [weak self] in self?.tick() }, openPanel: { [weak self] in self?.open(.panel) }))
         host.sizingOptions = []
         host.safeAreaRegions = []
         window.contentView = host
@@ -88,11 +84,8 @@ final class IslandController {
         if over && !wasOver {
             NSSound(named: "Glass")?.play()
             show(for: 15)
-        } else if let task = store.session?.task, task != lastTask {
-            show(for: 3)
         }
         wasOver = over
-        lastTask = store.session?.task
 
         if let due = store.dueReminder(at: now) {
             remind(due, at: now)
@@ -106,7 +99,15 @@ final class IslandController {
     private func show(for seconds: TimeInterval) {
         guard model.mode == .compact || model.mode == .card else { return }
         holdUntil = Date().addingTimeInterval(seconds)
-        model.mode = .card
+        open(.card)
+    }
+
+    func open(_ mode: IslandModel.Mode) {
+        guard model.mode != mode else { return }
+        let view = IslandView(store: store, island: model, refresh: {}).content(for: mode).environment(\.colorScheme, .dark)
+        let height = NSHostingView(rootView: view).fittingSize.height
+        if height > 0 { model.contentHeight = height }
+        model.mode = mode
     }
 
     /// Rings when due, then once a minute, five times in all. The reminder stays on screen until you answer it.
@@ -117,7 +118,7 @@ final class IslandController {
             ring = (due.id, now, current.count + 1)
         }
         // An open panel shows it at the top instead, so what you are typing is not lost.
-        if model.mode != .panel { model.mode = .alert }
+        if model.mode != .panel { open(.alert) }
     }
 
     // MARK: Pointer
@@ -126,7 +127,7 @@ final class IslandController {
     private func pointer(clicked: Bool) {
         let point = NSEvent.mouseLocation
         let island = model.rect
-        let frame = NSRect(x: window.frame.minX + island.minX, y: window.frame.maxY - island.maxY, width: island.width, height: island.height + 1)
+        let frame = NSRect(x: window.frame.minX + island.minX, y: window.frame.maxY - island.maxY, width: island.width, height: island.maxY + 1)
         let isInside = frame.contains(point)
         window.ignoresMouseEvents = !isInside
 
@@ -134,21 +135,7 @@ final class IslandController {
         if model.mode == .compact, onMenus != model.tucked, onMenus || !isInside && point.y < window.frame.maxY - model.notch.height { model.tucked = onMenus }
 
         if clicked && !isInside && model.mode == .panel { model.mode = .compact }
-        if isInside != inside {
-            inside = isInside
-            hover?.cancel()
-            let work = DispatchWorkItem { [weak self] in self?.settle() }
-            hover = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + (isInside ? 0.25 : 0.35), execute: work)
-        } else if !isInside && model.mode == .card && Date() > holdUntil && hover?.isCancelled != false {
-            model.mode = .compact
-        }
-    }
-
-    private func settle() {
-        hover = nil
-        if inside, model.mode == .compact { model.mode = .card }
-        if !inside, model.mode == .card, Date() > holdUntil { model.mode = .compact }
+        if model.mode == .card && !isInside && Date() > holdUntil { model.mode = .compact }
     }
 
     private func changed(to mode: IslandModel.Mode) {

@@ -14,17 +14,23 @@ final class IslandModel: ObservableObject {
     @Published var notch = CGSize(width: 185, height: 33)
 
     static let window = CGSize(width: 760, height: 900)
-    static let ringWidth: CGFloat = 30
+    static let ringWidth: CGFloat = 36
+    static let width: CGFloat = 400
+    /// Space above the island, so all four round corners show.
+    static let gap: CGFloat = 4
+
+    /// Reaches just below the notch.
+    var barHeight: CGFloat { notch.height + 1 - Self.gap }
+    var radius: CGFloat { mode == .compact ? barHeight / 2 : 34 }
 
     /// The island's place in its window, measured from the top left.
     var rect: CGRect {
         let middle = Self.window.width / 2
         if mode == .compact {
-            let left = tucked ? 30 : textWidth + 6
-            return CGRect(x: middle - notch.width / 2 - left, y: 0, width: left + notch.width + Self.ringWidth, height: notch.height)
+            let left = tucked ? 36 : textWidth + 16
+            return CGRect(x: middle - notch.width / 2 - left, y: Self.gap, width: left + notch.width + Self.ringWidth, height: barHeight)
         }
-        let width: CGFloat = 400
-        return CGRect(x: middle - width / 2, y: 0, width: width, height: min(notch.height + contentHeight, Self.window.height))
+        return CGRect(x: middle - Self.width / 2, y: Self.gap, width: Self.width, height: min(barHeight + contentHeight, Self.window.height - 40))
     }
 }
 
@@ -32,6 +38,7 @@ struct IslandView: View {
     @ObservedObject var store: Store
     @ObservedObject var island: IslandModel
     var refresh: () -> Void
+    var openPanel: () -> Void = {}
     var tab = Panel.Tab.focus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -49,21 +56,23 @@ struct IslandView: View {
     var body: some View {
         let rect = island.rect
         let open = island.mode != .compact
-        let shape = UnevenRoundedRectangle(bottomLeadingRadius: open ? 26 : 12, bottomTrailingRadius: open ? 26 : 12, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: island.radius, style: .continuous)
         ZStack(alignment: .top) {
-            SiriLight(shape: shape, open: open, flowing: flowing, now: store.now, still: reduceMotion)
+            SiriGradient(shape: shape, flowing: flowing, now: store.now, still: reduceMotion)
+            // The old content leaves at once. The new content appears while the shape is still growing.
             Group {
-                if open { expanded } else { compact }
+                if open {
+                    expanded.transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.12)), removal: .opacity.animation(.easeOut(duration: 0.08))))
+                } else {
+                    compact.transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.15)), removal: .opacity.animation(.easeOut(duration: 0.08))))
+                }
             }
-            .transition(.opacity)
-            .frame(width: rect.width, height: rect.height, alignment: .top)
-            .clipShape(shape)
         }
         .frame(width: rect.width, height: rect.height, alignment: .top)
-        .offset(x: rect.minX)
+        .clipShape(shape)
+        .offset(x: rect.minX, y: rect.minY)
         .frame(width: IslandModel.window.width, height: IslandModel.window.height, alignment: .topLeading)
-        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.8), value: rect)
-        .animation(.easeOut(duration: 0.18), value: island.mode)
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.86), value: rect)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()
     }
@@ -79,17 +88,17 @@ struct IslandView: View {
                     Image(nsImage: Glow.image(for: store.session, at: store.now, theme: store.theme, dark: true)).fixedSize()
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity).padding(.leading, 4)
             Color.clear.frame(width: island.notch.width)
             ring.frame(width: IslandModel.ringWidth)
         }
-        .frame(height: island.notch.height)
+        .frame(height: island.barHeight)
         .contentShape(Rectangle())
-        .onTapGesture { island.mode = .panel }
+        .onTapGesture { openPanel() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Glow.title(for: store.session, at: store.now))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { island.mode = .panel }
+        .accessibilityAction { openPanel() }
     }
 
     @ViewBuilder private var ring: some View {
@@ -112,38 +121,54 @@ struct IslandView: View {
 
     private var expanded: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: island.notch.height)
-            Group {
-                switch island.mode {
-                case .panel: Panel(store: store, refresh: refresh, close: { island.mode = .compact }, tab: tab)
-                case .alert:
-                    if let due = store.dueReminder(at: store.now) {
-                        DueReminder(store: store, reminder: due, colors: colors, refresh: refresh).padding(18)
-                    }
-                case .card, .compact: card.padding(18)
+            // The strip beside the notch closes the island again.
+            HStack {
+                Spacer()
+                if island.mode == .panel {
+                    Image(systemName: "chevron.up").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(.trailing, 24)
                 }
             }
-            .frame(width: 400)
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if $0 > 0 { island.contentHeight = $0 } }
+            .frame(height: island.barHeight)
+            .contentShape(Rectangle())
+            .onTapGesture { if island.mode != .alert { island.mode = .compact } }
+            .accessibilityElement(children: .ignore).accessibilityLabel("Close").accessibilityAddTraits(.isButton)
+            .accessibilityAction { if island.mode != .alert { island.mode = .compact } }
+            content(for: island.mode)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if $0 > 0, abs($0 - island.contentHeight) > 0.5 { island.contentHeight = $0 } }
         }
+    }
+
+    /// What is below the notch. Also measured before the island opens, so it grows straight to the right size.
+    func content(for mode: IslandModel.Mode) -> some View {
+        Group {
+            switch mode {
+            case .panel: Panel(store: store, refresh: refresh, close: { island.mode = .compact }, tab: tab)
+            case .alert:
+                if let due = store.dueReminder(at: store.now) {
+                    DueReminder(store: store, reminder: due, colors: colors, refresh: refresh).padding(18)
+                }
+            case .card, .compact: card.padding(18)
+            }
+        }
+        .frame(width: IslandModel.width)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var card: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let session = store.session {
-                GlowTitle(text: session.task, colors: colors)
+                GradientTitle(text: session.task, colors: colors)
                 if let length = session.length {
                     ProgressView(value: max(0, min(1, session.worked(at: store.now) / length))).tint(colors[1])
                 }
                 SessionControls(store: store, session: session, refresh: refresh) { island.mode = store.plan.isEmpty ? .compact : .card }
             } else {
-                GlowTitle(text: "What will you work on?", colors: colors)
+                GradientTitle(text: "What will you work on?", colors: colors)
                 HStack {
                     if let next = store.plan.first {
                         Button { store.start(next, at: Date()); refresh() } label: { Label(next.task, systemImage: "play.fill").lineLimit(1) }
                     }
-                    Button("Set a task") { island.mode = .panel }
+                    Button("Set a task") { openPanel() }
                 }
             }
             if let next = store.reminders.first {
@@ -153,19 +178,18 @@ struct IslandView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture { island.mode = .panel }
+        .onTapGesture { openPanel() }
     }
 }
 
-/// Large glowing text in the theme's colors.
-struct GlowTitle: View {
+/// Large text in the theme's colors.
+struct GradientTitle: View {
     var text: String
     var colors: [Color]
 
     var body: some View {
         Text(text).font(.title2.weight(.semibold)).lineLimit(2)
             .foregroundStyle(LinearGradient(colors: colors.dropLast(), startPoint: .leading, endPoint: .trailing))
-            .shadow(color: colors[1].opacity(0.7), radius: 8)
     }
 }
 
@@ -180,7 +204,7 @@ struct DueReminder: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Reminder, \(Reminder.label(reminder.due, at: store.now))", systemImage: "bell.fill")
                 .font(.callout).foregroundStyle(.secondary)
-            GlowTitle(text: reminder.task, colors: colors)
+            GradientTitle(text: reminder.task, colors: colors)
             HStack {
                 Button("Start now") { store.start(reminder, at: Date()); refresh() }.buttonStyle(.borderedProminent)
                 Button("Add to plan") { store.addToPlan(reminder); refresh() }.disabled(store.plan.count >= Store.maxPlan)

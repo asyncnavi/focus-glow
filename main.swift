@@ -1,4 +1,4 @@
-// Focus Glow: shows what you are working on, with a timer, as glowing text in an island around the notch.
+// Focus Glow: shows what you are working on, with a timer, as gradient text in an island around the notch.
 import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

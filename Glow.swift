@@ -6,7 +6,7 @@ enum Theme: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var name: String { rawValue.capitalized }
 
-    /// Bright colors for a dark menu bar, deep ones for a light menu bar. The middle color also makes the glow.
+    /// Bright colors for a dark menu bar, deep ones for a light menu bar. The second color is also used for the ring.
     /// The first and last colors match, so the gradient can slide without a seam.
     func colors(dark: Bool) -> [UInt32] {
         switch self {
@@ -59,13 +59,6 @@ enum Glow {
         let image = NSImage(size: size, flipped: false) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             let origin = CGPoint(x: inset, y: (rect.height - font.capHeight) / 2)
-            if !calm {
-                ctx.saveGState()
-                ctx.setShadow(offset: .zero, blur: dark ? 7 : 4, color: colors[1].copy(alpha: dark ? 0.95 : 0.45))
-                ctx.textPosition = origin
-                CTLineDraw(line(NSColor(cgColor: colors[1]) ?? .white), ctx)
-                ctx.restoreGState()
-            }
             ctx.saveGState()
             ctx.setAlpha(calm && session != nil ? 0.65 : 1)
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
