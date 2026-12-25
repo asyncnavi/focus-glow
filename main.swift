@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var wasOver = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // With no window open, macOS may otherwise quit the app to save memory.
+        ProcessInfo.processInfo.disableAutomaticTermination("Shows the current task in the menu bar")
+        ProcessInfo.processInfo.disableSuddenTermination()
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "FocusGlow"
         item.button?.target = self
