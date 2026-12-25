@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 app="build/Focus Glow.app"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS"
-swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" main.swift -o "$app/Contents/MacOS/FocusGlow"
+swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" *.swift -o "$app/Contents/MacOS/FocusGlow"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
