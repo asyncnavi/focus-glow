@@ -1,3 +1,5 @@
+<img src="icon/logo.svg" width="128" alt="Focus Glow logo">
+
 # Focus Glow
 
 A small Mac app that keeps your current task and its timer in view, in a colorful island around the notch.

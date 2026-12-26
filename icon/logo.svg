@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Focus Glow</title>
+  <defs>
+    <linearGradient id="back" x1="0" y1="100" x2="0" y2="924" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#221C42"/>
+      <stop offset="1" stop-color="#0A0912"/>
+    </linearGradient>
+    <linearGradient id="flow" x1="200" y1="400" x2="824" y2="624" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3FA9FF"/>
+      <stop offset="0.35" stop-color="#7B5CFF"/>
+      <stop offset="0.6" stop-color="#D64BFF"/>
+      <stop offset="0.8" stop-color="#FF4F9A"/>
+      <stop offset="1" stop-color="#FF8A4C"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#back)"/>
+  <!-- The island, as a track for the time -->
+  <rect x="212" y="362" width="600" height="300" rx="150" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="52"/>
+  <path d="M512 362 H662 A150 150 0 0 1 662 662 H362 A150 150 0 0 1 212 512" fill="none" stroke="url(#flow)" stroke-width="52" stroke-linecap="round"/>
+  <!-- The current task -->
+  <path d="M512 420 C520 482 542 504 604 512 C542 520 520 542 512 604 C504 542 482 520 420 512 C482 504 504 482 512 420 Z" fill="#FFFFFF"/>
+</svg>
