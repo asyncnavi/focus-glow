@@ -55,7 +55,7 @@ struct DialogView: View {
                 .buttonStyle(.plain).accessibilityLabel("Close").padding(18)
             }
         }
-        .background { SiriGradient(shape: shape, flowing: flowing, now: store.now, still: reduceMotion) }
+        .background { FlowingGradient(shape: shape, flowing: flowing, now: store.now, still: reduceMotion) }
         .clipShape(shape)
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea()

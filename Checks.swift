@@ -123,7 +123,7 @@ import SwiftUI
         var worst = 21.0
         for second in stride(from: 0.0, to: 30, by: 3) {
             let shape = RoundedRectangle(cornerRadius: open ? 34 : 15, style: .continuous)
-            let renderer = ImageRenderer(content: SiriGradient(shape: shape, flowing: false, now: now, still: false, fixed: second).frame(width: size.width, height: size.height))
+            let renderer = ImageRenderer(content: FlowingGradient(shape: shape, flowing: false, now: now, still: false, fixed: second).frame(width: size.width, height: size.height))
             let bitmap = NSBitmapImageRep(cgImage: renderer.cgImage!)
             for x in stride(from: Int(inset), to: Int(size.width - inset), by: 6) {
                 for y in stride(from: Int(inset), to: Int(size.height - inset), by: 4) {
@@ -134,7 +134,7 @@ import SwiftUI
             }
         }
         print(String(format: "     lowest contrast on the %@: %.1f:1", name, worst))
-        expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the Siri gradient, \(name)")
+        expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the gradient, \(name)")
     }
 
     // The island and the dialog in each state, on a gray desktop

@@ -55,7 +55,7 @@ struct IslandView: View {
             ring.frame(width: IslandModel.ringWidth)
         }
         .frame(width: rect.width, height: rect.height)
-        .background { SiriGradient(shape: shape, flowing: false, now: store.now, still: reduceMotion) }
+        .background { FlowingGradient(shape: shape, flowing: false, now: store.now, still: reduceMotion) }
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture(perform: click)

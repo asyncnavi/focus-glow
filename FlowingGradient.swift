@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Flowing color in the style of Siri: a bright outline, and a faint tint inside so text stays readable. No blur or glow.
-struct SiriGradient: View {
+/// Flowing color: a bright outline, and a faint tint inside so text stays readable. No blur or glow.
+struct FlowingGradient: View {
     var shape: RoundedRectangle
     /// False moves the color once a second, which costs almost no battery.
     var flowing: Bool
