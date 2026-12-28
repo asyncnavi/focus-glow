@@ -11,14 +11,14 @@ final class IslandModel: ObservableObject {
 
     static let window = CGSize(width: 760, height: 60)
     static let ringWidth: CGFloat = 36
-    /// Space above the island, so all four round corners show.
-    static let gap: CGFloat = 4
+    /// Space above the island, so all four round corners show. Without a notch, the same space keeps it off the window below.
+    static let gap: CGFloat = 3
 
-    /// The island's place in its window, measured from the top left. It reaches just below the notch.
+    /// The island's place in its window, measured from the top left. It ends at the bottom of the notch.
     var rect: CGRect {
         let left = tucked ? 36 : textWidth + 16
         return CGRect(x: Self.window.width / 2 - notch.width / 2 - left, y: Self.gap,
-                      width: left + notch.width + Self.ringWidth, height: notch.height + 1 - Self.gap)
+                      width: left + notch.width + Self.ringWidth, height: notch.height - Self.gap * (notch.width > 0 ? 1 : 2))
     }
 }
 

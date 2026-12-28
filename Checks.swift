@@ -137,6 +137,22 @@ import SwiftUI
         expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the gradient, \(name)")
     }
 
+    // The screen the island is on
+    let displays = [Display(id: "A", name: "Monitor", hasNotch: false), Display(id: "B", name: "Built-in", hasNotch: true), Display(id: "C", name: "Monitor", hasNotch: false)]
+    func shown(_ chosen: String?, _ list: [Display]) -> String { Display.pick(chosen, from: list)?.id ?? "none" }
+    expect(shown("C", displays), "C", "uses the screen you chose")
+    expect(shown(nil, displays), "B", "starts on the screen with the notch")
+    expect(shown("C", Array(displays.prefix(2))), "B", "uses the notch while your screen is unplugged")
+    expect(shown("C", [displays[0]]), "A", "uses the main screen without a notch")
+    expect(Display.numbered(displays).map(\.name).joined(separator: ", "), "Monitor (1), Built-in, Monitor (2)", "tells equal screens apart")
+    demo.displays = Display.numbered(displays)
+
+    // The island stays inside the menu bar, off the window below
+    let plain = IslandModel(); plain.notch = CGSize(width: 0, height: 30)
+    expect("\(plain.rect.minY) \(plain.rect.maxY)", "3.0 27.0", "leaves space above and below without a notch")
+    let notched = IslandModel(); notched.notch = CGSize(width: 185, height: 32)
+    expect("\(notched.rect.maxY)", "32.0", "ends at the bottom of the notch")
+
     // The island and the dialog in each state, on a gray desktop
     func picture(_ view: some View, _ name: String) {
         let host = NSHostingView(rootView: view.padding(14).background(Color.gray))
@@ -154,6 +170,8 @@ import SwiftUI
         model.textWidth = Glow.image(for: store.session, at: now, theme: store.theme, dark: true).size.width
         picture(IslandView(store: store, island: model, click: {}), "island-" + name)
     }
+    plain.textWidth = Glow.image(for: demo.session, at: now, theme: demo.theme, dark: true).size.width
+    picture(IslandView(store: demo, island: plain, click: {}), "island-no-notch")
     let late = Store(preview: nil); late.remind("Send the monthly report", at: now.addingTimeInterval(-5))
     let up = Store(preview: over)
     let pages: [(String, Store, DialogView.Page, Panel.Tab)] = [("focus", demo, .panel, .focus), ("reminders", demo, .panel, .reminders), ("log", demo, .panel, .log),

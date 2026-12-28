@@ -13,6 +13,7 @@ A small Mac app that keeps your current task and its timer in view, in a colorfu
 - **Reminders:** set a task and a time. It rings once a minute, up to five times, and stays on screen until you answer it.
 - **Log:** see the time you spent on each task per day, and copy it as text.
 - **Themes:** Aurora, Ocean, Mint, Gold and Mono.
+- **Screens:** with more than one display, choose which one the island sits on. If you unplug it, the island moves to another screen and comes back when you plug it in again.
 
 The island shrinks to an icon while you use an app's menus, so it does not cover them.
 
@@ -35,6 +36,7 @@ This builds the app, puts it in `~/Applications` and opens it. It has been teste
 | Open the dialog | Click the island |
 | Add a task to the plan | Type it and press Return |
 | Start a task right away | Type it and press ⌘ Return |
+| Move the island to another screen | Open the dialog and pick one under **Show on** |
 | Close the dialog | Press Esc, or click the island again |
 
 ## Your data

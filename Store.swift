@@ -11,6 +11,10 @@ final class Store: ObservableObject {
     @Published private(set) var reminders: [Reminder] = [] { didSet { save(reminders, "reminders") } }
     @Published private(set) var log: [LogEntry] = [] { didSet { saveLog() } }
     @Published var theme = Theme.aurora { didSet { if saves { UserDefaults.standard.set(theme.rawValue, forKey: "theme") } } }
+    /// The id of the screen you chose for the island, or nil if you have not chosen one.
+    @Published var screen: String? { didSet { if saves { UserDefaults.standard.set(screen, forKey: "screen") } } }
+    /// The connected screens.
+    @Published var displays: [Display] = []
     @Published var now = Date()
 
     private let saves: Bool
@@ -26,6 +30,7 @@ final class Store: ObservableObject {
         plan = Self.load("plan") ?? []
         reminders = Self.load("reminders") ?? []
         if let saved = UserDefaults.standard.string(forKey: "theme").flatMap(Theme.init) { theme = saved }
+        screen = UserDefaults.standard.string(forKey: "screen")
         readLog()
         loading = false
     }
