@@ -137,14 +137,15 @@ import SwiftUI
         expect(worst >= 4.5 ? "readable" : "too bright", "readable", "text on the gradient, \(name)")
     }
 
-    // The island follows the pointer between displays
-    let displays = [NSRect(x: 0, y: 0, width: 1512, height: 982), NSRect(x: 1512, y: 100, width: 1920, height: 1080)]
-    func display(_ x: CGFloat, _ y: CGFloat) -> String { IslandController.display(at: NSPoint(x: x, y: y), in: displays).map(String.init) ?? "none" }
-    expect(display(700, 500), "0", "finds the first display")
-    expect(display(2000, 500), "1", "finds the second display")
-    expect(display(700, 982), "0", "counts the top row of the first display")
-    expect(display(2000, 1180), "1", "counts the top row of the second display")
-    expect(display(2000, 20), "none", "stays put when the pointer is on no display")
+    // The screen the island is on
+    let displays = [Display(id: "A", name: "Monitor", hasNotch: false), Display(id: "B", name: "Built-in", hasNotch: true), Display(id: "C", name: "Monitor", hasNotch: false)]
+    func shown(_ chosen: String?, _ list: [Display]) -> String { Display.pick(chosen, from: list)?.id ?? "none" }
+    expect(shown("C", displays), "C", "uses the screen you chose")
+    expect(shown(nil, displays), "B", "starts on the screen with the notch")
+    expect(shown("C", Array(displays.prefix(2))), "B", "uses the notch while your screen is unplugged")
+    expect(shown("C", [displays[0]]), "A", "uses the main screen without a notch")
+    expect(Display.numbered(displays).map(\.name).joined(separator: ", "), "Monitor (1), Built-in, Monitor (2)", "tells equal screens apart")
+    demo.displays = Display.numbered(displays)
 
     // The island and the dialog in each state, on a gray desktop
     func picture(_ view: some View, _ name: String) {

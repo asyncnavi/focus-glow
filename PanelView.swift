@@ -26,6 +26,7 @@ struct Panel: View {
             }
             Divider()
             themes
+            if store.displays.count > 1 { screens }
             HStack {
                 Toggle("Open at login", isOn: $openAtLogin).toggleStyle(.checkbox)
                     .onChange(of: openAtLogin) { _, on in
@@ -38,6 +39,18 @@ struct Panel: View {
             .font(.callout)
         }
         .padding(18).frame(width: 384)
+    }
+
+    private var screens: some View {
+        HStack {
+            Text("Show on")
+            Spacer()
+            Picker("Show on", selection: Binding(get: { Display.pick(store.screen, from: store.displays)?.id }, set: { store.screen = $0; refresh() })) {
+                ForEach(store.displays) { Text($0.name).tag(Optional($0.id)) }
+            }
+            .labelsHidden().fixedSize()
+        }
+        .font(.callout)
     }
 
     private var themes: some View {
