@@ -8,7 +8,7 @@ A small Mac app that keeps your current task and its timer in view, in a colorfu
 
 ## What it does
 
-- **Current task:** the task and its time left stay at the top of your screen. The text turns red when the time is up.
+- **Current task:** the task and its time left stay at the top of your screen. The text turns red when the time is up. With more than one display, it moves to the one your pointer is on.
 - **Plan:** line up to seven tasks with minutes for each. An unfinished task goes back to the plan with the time it had left.
 - **Reminders:** set a task and a time. It rings once a minute, up to five times, and stays on screen until you answer it.
 - **Log:** see the time you spent on each task per day, and copy it as text.
